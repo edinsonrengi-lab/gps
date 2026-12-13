@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Puntos GPS Cartago</title>
+<meta name="description" content="Toma el punto GPS de cada entrega con solo el número de orden de la ruta.">
+<meta name="theme-color" content="#0f5f4a">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f4f6f5,#0e1513);--card:light-dark(#fff,#17211e);--ink:light-dark(#14201c,#e8efec);--mut:light-dark(#5f6b66,#9aa8a2);--pri:#0f5f4a;--line:light-dark(#d9e0dd,#2a3833);--warn:#b45309;--bad:#c0262d}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif}
+header{background:var(--pri);color:#fff;padding:14px 16px}
+header h1{margin:0;font-size:20px}header p{margin:2px 0 0;font-size:13px;opacity:.85}
+main{max-width:560px;margin:0 auto;padding:12px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:12px}
+label{display:block;font-size:13px;color:var(--mut);margin:10px 0 4px}
+input,select{width:100%;font-size:17px;padding:11px 12px;border:1px solid var(--line);border-radius:9px;background:var(--bg);color:var(--ink)}
+input:focus{outline:2px solid var(--pri);outline-offset:1px}
+button{font-size:16px;border:0;border-radius:10px;padding:13px 14px;min-height:48px;cursor:pointer;background:var(--line);color:var(--ink);font-weight:600}
+button.pri{background:var(--pri);color:#fff;width:100%;font-size:18px;margin-top:14px}
+button:disabled{opacity:.5}
+.row{display:flex;gap:8px;flex-wrap:wrap}.row>*{flex:1}
+.chk{display:flex;align-items:center;gap:8px;margin-top:10px;font-size:15px}.chk input{width:22px;height:22px}
+#msg{margin-top:10px;font-size:15px;min-height:22px}
+.ok{color:var(--pri)}.wa{color:var(--warn)}.er{color:var(--bad)}
+ul{list-style:none;margin:0;padding:0}
+li{border-top:1px solid var(--line);padding:10px 0;display:flex;gap:10px;align-items:flex-start}
+li .t{flex:1;font-size:14px}li b{font-size:15px}li small{color:var(--mut)}
+li button{min-height:40px;padding:6px 12px;font-size:14px}
+.x{background:#fde2e2;color:var(--bad)}
+.tot{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px}
+.btnf{background:var(--pri);color:#fff;border-radius:10px;padding:10px 14px;font-weight:600;font-size:15px;cursor:pointer;margin:0}
+.paq{margin-top:10px;padding:12px;border-radius:10px;background:var(--bg);border:1px solid var(--line);min-height:70px;font-size:16px}
+.paq b{font-size:18px}.hecho{color:var(--pri);font-weight:700}
+textarea{width:100%;height:120px;font:12px monospace;margin-top:8px;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:8px}
+</style></head><body>
+<header><h1>Puntos GPS – Cartago</h1><p>Tomar el punto en la puerta de cada entrega exitosa</p></header>
+<main>
+<section class="card" id="cRuta">
+  <div class="tot"><b id="rInfo">Sin ruta cargada</b><label class="btnf" for="fRuta">📂 Cargar Ruta .xlsx</label></div>
+  <input type="file" id="fRuta" accept=".xlsx,.xls" hidden>
+  <div id="rMsg" style="font-size:14px"></div>
+</section>
+<form class="card" id="f">
+  <div id="modoOrden" hidden>
+    <label for="ord">Número de ORDEN del paquete</label>
+    <div class="row" style="flex-wrap:nowrap"><button type="button" id="menos" style="flex:0 0 56px">−</button>
+      <input id="ord" inputmode="numeric" autocomplete="off" style="font-size:28px;text-align:center;font-weight:700">
+      <button type="button" id="mas" style="flex:0 0 56px">+</button></div>
+    <div id="paq" class="paq"></div>
+  </div>
+  <div id="modoManual">
+  <label for="guia">Número de guía</label>
+  <input id="guia" inputmode="numeric" autocomplete="off" placeholder="240068..." required>
+  <label for="dir">Dirección (como viene en el rótulo)</label>
+  <input id="dir" autocomplete="off" placeholder="KR 4 # 1A-16" required>
+  <label for="bar">Barrio</label>
+  <input id="bar" list="barrios" autocomplete="off" placeholder="Collarejo">
+  <datalist id="barrios"></datalist>
+  </div>
+  <div class="chk"><input type="checkbox" id="exc"><label for="exc" style="margin:0;color:inherit">No usar para aprender (dirección mal escrita, punto lejos de la casa)</label></div>
+  <button class="pri" id="tomar" type="submit">📍 Tomar punto GPS y guardar</button>
+  <div id="msg"></div>
+</form>
+
+<section class="card">
+  <div class="tot"><b id="cuenta">0 puntos hoy</b>
+    <select id="dia" aria-label="Día" style="width:auto"></select></div>
+  <div class="row">
+    <button id="bajar">⬇ Descargar archivo</button>
+    <button id="copiar">Copiar</button>
+  </div>
+  <textarea id="txt" readonly hidden></textarea>
+  <ul id="lista"></ul>
+</section>
+<p style="font-size:12px;color:var(--mut);text-align:center">Los puntos quedan guardados en este celular. No guarda nombres ni teléfonos.</p>
+</main>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script>
+{
+const BARRIOS = ["1 De Mayo", "Alamos", "Alcazares", "Antonio Narino", "Argos", "Bellavista", "Bello Horizonte", "Berlin", "Bolivar", "Bosque Los Lagos", "Botero Obyrne", "Brisas Del Rio", "Buenos Aires", "Bulevar De Las Villas", "Camellon Del Quindio", "Campina", "Campo Alegre", "Cantabria", "Caracoli", "Carlos Holmes", "Cascabeles", "Centro", "Cerros De Puerto Asis", "Chavarriaga", "Chiminangos", "Cipres", "Ciudadela De Paz", "Collarejo", "Conquistadores", "Cooperativo", "Corales", "Cristales", "Cucharalarga", "Danubio", "Departamental", "Diamante", "El Carmen", "El Cofre", "El Diamante", "El Guadual", "El Llano", "El Palatino", "El Paraiso", "El Platino", "El Polo", "El Prado", "El Progreso", "Emaus", "Empresas Municipales", "Entre Rios", "Epifania", "Estacion", "Fabio Salazar", "Flor De Damas", "Guadalupe", "Guadual", "Guayabal", "Guayacanes", "Horizonte", "Jorge Eliecer Gaitan", "Jose Gabriel", "Juan Xxiii", "Jubileo", "La Arboleda", "La Arenera", "La Aurora", "La Castellana", "La Cristalina", "La Cristina", "La Espanola", "La Esperanza", "La Estacion", "La Floresta", "La Independencia", "La Isleta", "La Milagrosa", "La Platanera", "La Playa", "La Trinidad", "Las Camelias", "Las Colinas", "Las Orquideas", "Laureles", "Libertad", "Libertador", "Limonar", "Llano", "Los Alcazares", "Los Almendros", "Los Alpes", "Los Angeles", "Los Caminos", "Los Conquistadores", "Los Cristales", "Los Rosales", "Los Sauces", "Luis Carlos Galan", "Maria Auxiliadora", "Mariscal Robledo", "Melquisedec", "Milan", "Monte Esmeralda", "Monte Verde", "Nueva Cartago", "Obrero", "Orquideas", "Ortez", "Palatino", "Pinares", "Platino", "Portal De Alamos", "Porvenir", "Prado", "Prado Norte", "Prado Occidental", "Primero De Mayo", "Puente Blanco", "Puerto Caldas", "Quirama", "Republica De Francia", "Rincon De La Loma", "Robertulio Lora", "Rosales", "Rosario", "Saman", "San Agustin", "San Carlos", "San Diego", "San Fernando", "San Jeronimo", "San Joaquin", "San Jose", "San Juan De La Cruz", "San Nicolas", "San Pablo", "San Vicente", "Santa Ana", "Santa Ana Norte", "Santa Isabel", "Santa Laura", "Santa Maria", "Santa Maria Real", "Terrazas De La 14", "Terrazas Del Llano", "Tierra Del Olvido", "Torre La Vega", "Torre Molinos", "Trebol", "Villa Carolina", "Villa Del Roble", "Villa Del Sol", "Villa Elena", "Zaragoza"];
+const K = 'puntos_gps_cartago_v1';
+const $ = id => document.getElementById(id);
+const hoy = () => { const d = new Date(); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); };
+let datos = [];
+const KR = 'ruta_cargada_v1';
+let ruta = null;   // {fecha, paradas:[{n,guia,dir,barrio}]}  (sin nombres ni teléfonos)
+try { ruta = JSON.parse(localStorage.getItem(KR) || 'null'); } catch (e) { ruta = null; }
+try { datos = JSON.parse(localStorage.getItem(K) || '[]'); } catch (e) { datos = []; }
+const guardar = () => { try { localStorage.setItem(K, JSON.stringify(datos)); } catch (e) { msg('No se pudo guardar en el celular: ' + e.message, 'er'); } };
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const msg = (t, c) => { const m = $('msg'); m.textContent = t; m.className = c || ''; };
+$('barrios').innerHTML = BARRIOS.map(b => `<option value="${esc(b)}">`).join('');
+
+function dias() {
+  const ds = [...new Set([hoy(), ...datos.map(p => p.fecha)])].sort().reverse();
+  const sel = $('dia'), v = sel.value || hoy();
+  sel.innerHTML = ds.map(d => `<option ${d === v ? 'selected' : ''}>${d}</option>`).join('');
+}
+function delDia() { return datos.filter(p => p.fecha === $('dia').value); }
+function pintar() {
+  dias();
+  const L = delDia();
+  $('cuenta').textContent = `${L.length} punto${L.length === 1 ? '' : 's'}${$('dia').value === hoy() ? ' hoy' : ''}`;
+  $('lista').innerHTML = L.slice().reverse().map(p => `<li><div class="t"><b>${esc(p.guia)}</b>${p.excluir ? ' <span class="wa">· no aprender</span>' : ''}<br>${esc(p.dir)}${p.barrio ? ' – ' + esc(p.barrio) : ''}<br><small>${esc(p.hora)} · ±${Math.round(p.prec)} m · <a href="https://www.google.com/maps?q=${p.lat},${p.lng}" target="_blank" rel="noopener">ver</a></small></div><button class="x" data-id="${esc(p.id)}">Borrar</button></li>`).join('');
+  $('txt').hidden = true;
+}
+$('dia').onchange = pintar;
+
+function parada() { const n = parseInt($('ord').value, 10); return ruta && ruta.paradas.find(p => p.n === n); }
+function verParada() {
+  const p = parada(), box = $('paq');
+  if (!$('ord').value) { box.innerHTML = '<small>Escriba el número que marcó en el paquete.</small>'; return; }
+  if (!p) { box.innerHTML = '<span class="er">Ese número no está en la ruta.</span>'; return; }
+  const ya = datos.find(x => x.guia === p.guia && x.fecha === hoy());
+  box.innerHTML = `<b>#${p.n} · ${esc(p.guia)}</b><br>${esc(p.dir)}${p.barrio ? ' – ' + esc(p.barrio) : ''}` +
+    (ya ? `<br><span class="hecho">✔ Punto ya tomado ${esc(ya.hora)} (si lo toma otra vez, lo reemplaza)</span>` : '');
+}
+function modo() {
+  const hay = !!(ruta && ruta.paradas.length);
+  $('modoOrden').hidden = !hay; $('modoManual').hidden = hay;
+  for (const id of ['guia', 'dir']) $(id).required = !hay;
+  if (hay) {
+    const hechos = ruta.paradas.filter(p => datos.some(x => x.guia === p.guia && x.fecha === hoy())).length;
+    $('rInfo').textContent = `Ruta ${ruta.fecha}: ${hechos} de ${ruta.paradas.length} con GPS`;
+    $('rMsg').innerHTML = '<a href="#" id="quitar">Quitar ruta y escribir guías a mano</a>';
+    verParada();
+  } else { $('rInfo').textContent = 'Sin ruta cargada'; $('rMsg').textContent = 'Cargue el archivo Ruta del día para tomar puntos solo con el número de orden.'; }
+}
+$('ord').oninput = verParada;
+$('mas').onclick = () => { $('ord').value = (parseInt($('ord').value, 10) || 0) + 1; verParada(); };
+$('menos').onclick = () => { $('ord').value = Math.max(1, (parseInt($('ord').value, 10) || 2) - 1); verParada(); };
+$('rMsg').onclick = ev => { if (ev.target.id === 'quitar') { ev.preventDefault(); ruta = null; try { localStorage.removeItem(KR); } catch (e) {} modo(); } };
+$('fRuta').onchange = async ev => {
+  const f = ev.target.files[0]; if (!f) return;
+  try {
+    if (!window.XLSX) throw new Error('falta internet para leer Excel la primera vez');
+    const wb = XLSX.read(await f.arrayBuffer(), { type: 'array' });
+    const ws = wb.Sheets['Ruta'] || wb.Sheets[wb.SheetNames[0]];
+    const filas = XLSX.utils.sheet_to_json(ws, { header: 1, raw: true, defval: '' });
+    const h = filas.findIndex(r => r.map(c => String(c).trim()).includes('Guía'));
+    if (h < 0) throw new Error('no encontré la columna Guía');
+    const cab = filas[h].map(c => String(c).trim()), iG = cab.indexOf('Guía'), iD = cab.indexOf('Dirección'), iB = cab.indexOf('Barrio');
+    const paradas = filas.slice(h + 1).filter(r => Number.isInteger(r[0]) && r[iG] !== '')
+      .map(r => ({ n: r[0], guia: String(r[iG]).replace(/\D/g, ''), dir: String(r[iD] ?? '').trim(), barrio: iB >= 0 ? String(r[iB] ?? '').trim() : '' }));
+    if (!paradas.length) throw new Error('no encontré paradas numeradas');
+    const m = f.name.match(/\d{4}-\d{2}-\d{2}/);
+    ruta = { fecha: m ? m[0] : hoy(), paradas };
+    try { localStorage.setItem(KR, JSON.stringify(ruta)); } catch (e) {}
+    $('ord').value = 1; modo(); msg(`Ruta cargada: ${paradas.length} paradas.`, 'ok');
+  } catch (e) { msg('No pude leer la ruta: ' + e.message, 'er'); }
+  ev.target.value = '';
+};
+$('lista').onclick = ev => {
+  const b = ev.target.closest('button[data-id]'); if (!b) return;
+  if (b.dataset.ok !== '1') { b.dataset.ok = '1'; b.textContent = '¿Seguro?'; setTimeout(() => { b.dataset.ok = ''; b.textContent = 'Borrar'; }, 3000); return; }
+  datos = datos.filter(p => p.id !== b.dataset.id); guardar(); pintar(); modo();
+};
+
+$('f').onsubmit = ev => {
+  ev.preventDefault();
+  const p0 = ruta && ruta.paradas.length ? parada() : null;
+  if (ruta && ruta.paradas.length && !p0) return msg('Escriba un número de orden que esté en la ruta.', 'er');
+  const guia = p0 ? p0.guia : $('guia').value.replace(/\D/g, ''), dir = p0 ? p0.dir : $('dir').value.trim(), barrio = p0 ? p0.barrio : $('bar').value.trim();
+  if (guia.length < 6) return msg('Revise el número de guía.', 'er');
+  if (!dir) return msg('Falta la dirección.', 'er');
+  if (!navigator.geolocation) return msg('Este navegador no da GPS.', 'er');
+  const rep = datos.find(p => p.guia === guia && p.fecha === hoy());
+  $('tomar').disabled = true; msg('Buscando señal GPS… quédese quieto unos segundos.');
+  navigator.geolocation.getCurrentPosition(pos => {
+    const c = pos.coords, d = new Date();
+    const p = { id: d.getTime() + '-' + guia, fecha: hoy(), hora: d.toTimeString().slice(0, 8), guia, dir, barrio,
+                lat: +c.latitude.toFixed(6), lng: +c.longitude.toFixed(6), prec: c.accuracy, excluir: $('exc').checked };
+    if (rep) datos = datos.filter(x => x !== rep);
+    datos.push(p); guardar();
+    $('tomar').disabled = false;
+    msg(`✔ Guardado ${guia} (±${Math.round(c.accuracy)} m)${rep ? ' – reemplazó el anterior' : ''}${c.accuracy > 40 ? '. Precisión baja: si puede, repítalo al aire libre.' : ''}`, c.accuracy > 40 ? 'wa' : 'ok');
+    $('guia').value = ''; $('dir').value = ''; $('bar').value = ''; $('exc').checked = false;
+    $('dia').value = hoy(); pintar();
+    if (p0) { $('ord').value = p0.n + 1; modo(); } else $('guia').focus();
+  }, err => {
+    $('tomar').disabled = false;
+    msg(err.code === 1 ? 'Chrome no tiene permiso de ubicación. Toque el candado junto a la dirección de la página → Permisos → Ubicación → Permitir.' : 'No se pudo leer el GPS (' + err.message + '). Active la ubicación del celular e intente de nuevo.', 'er');
+  }, { enableHighAccuracy: true, timeout: 25000, maximumAge: 0 });
+};
+
+function csv() {
+  const q = v => '"' + String(v ?? '').replace(/"/g, '""') + '"';
+  const filas = [['Guía', 'Dirección', 'Barrio', 'Latitud', 'Longitud', 'Precisión m', 'Hora', 'Excluir']]
+    .concat(delDia().map(p => [p.guia, p.dir, p.barrio, p.lat, p.lng, Math.round(p.prec), p.hora, p.excluir ? 'X' : '']));
+  return filas.map(f => f.map(q).join(';')).join('\r\n');
+}
+$('bajar').onclick = () => {
+  if (!delDia().length) return;
+  const blob = new Blob(['﻿' + csv()], { type: 'text/csv;charset=utf-8' });
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `GPS ${$('dia').value}.csv`;
+  document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+};
+$('copiar').onclick = async () => {
+  const t = $('txt'); t.value = csv(); t.hidden = false;
+  try { await navigator.clipboard.writeText(t.value); msg('Copiado. Péguelo en un archivo de texto llamado GPS ' + $('dia').value + '.csv', 'ok'); }
+  catch (e) { t.select(); msg('Seleccione el texto de abajo y cópielo.', 'wa'); }
+};
+pintar(); modo();
+}
+</script></body></html>
