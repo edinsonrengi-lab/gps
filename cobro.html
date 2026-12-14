@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Cobro y cambio</title>
+<meta name="description" content="Con el número de orden del paquete muestra el valor a cobrar y calcula el cambio a devolver.">
+<meta name="theme-color" content="#0f5f4a">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f4f6f5,#0e1513);--card:light-dark(#fff,#17211e);--ink:light-dark(#14201c,#e8efec);--mut:light-dark(#5f6b66,#9aa8a2);--pri:#0f5f4a;--line:light-dark(#d9e0dd,#2a3833);--warn:#b45309;--bad:#c0262d}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif}
+header{background:var(--pri);color:#fff;padding:14px 16px}header h1{margin:0;font-size:20px}header p{margin:2px 0 0;font-size:13px;opacity:.85}
+main{max-width:560px;margin:0 auto;padding:12px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:12px}
+label{display:block;font-size:13px;color:var(--mut);margin:10px 0 4px}
+input{width:100%;font-size:17px;padding:11px 12px;border:1px solid var(--line);border-radius:9px;background:var(--bg);color:var(--ink)}
+input:focus{outline:2px solid var(--pri);outline-offset:1px}
+button{font-size:16px;border:0;border-radius:10px;padding:12px;min-height:48px;cursor:pointer;background:var(--line);color:var(--ink);font-weight:600}
+.pri{background:var(--pri);color:#fff}
+.row{display:flex;gap:8px}.row>*{flex:1}
+.tot{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.btnf{background:var(--pri);color:#fff;border-radius:10px;padding:10px 14px;font-weight:600;font-size:15px;cursor:pointer;margin:0;white-space:nowrap}
+.paq{margin-top:10px;padding:12px;border-radius:10px;background:var(--bg);border:1px solid var(--line);font-size:15px}
+.big{font-size:34px;font-weight:800;letter-spacing:-.5px}
+.bills{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:10px}
+.bills button{font-size:17px}
+#res{margin-top:12px;padding:14px;border-radius:12px;text-align:center}
+#res.ok{background:#d9f2e4;color:#0b4d3b}#res.falta{background:#fde2e2;color:var(--bad)}#res.cero{background:var(--bg);color:var(--mut)}
+#res small{display:block;font-size:14px;font-weight:600}
+.sel{display:flex;gap:8px;margin-top:10px}.sel button{flex:1}.sel button.on{background:var(--pri);color:#fff}
+ul{list-style:none;margin:0;padding:0}li{border-top:1px solid var(--line);padding:9px 0;display:flex;gap:8px;align-items:center;font-size:14px}li .t{flex:1}
+li button{min-height:38px;padding:4px 10px;font-size:13px}.x{background:#fde2e2;color:var(--bad)}
+.sum{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;text-align:center;margin-bottom:8px}.sum b{display:block;font-size:18px}.sum span{font-size:12px;color:var(--mut)}
+#msg{font-size:14px;margin-top:8px;min-height:20px}.er{color:var(--bad)}.okt{color:var(--pri)}
+</style></head><body>
+<header><h1>Cobro y cambio</h1><p>Número de orden → valor a cobrar → cuánto devolver</p></header>
+<main>
+<section class="card">
+  <div class="tot"><b id="rInfo">Sin ruta cargada</b><label class="btnf" for="fRuta">📂 Cargar Ruta</label></div>
+  <input type="file" id="fRuta" accept=".xlsx,.xls" hidden>
+</section>
+
+<section class="card" id="cobro" hidden>
+  <label for="ord">Número de ORDEN del paquete</label>
+  <div class="row"><button type="button" id="menos" style="flex:0 0 56px">−</button>
+    <input id="ord" inputmode="numeric" autocomplete="off" style="font-size:28px;text-align:center;font-weight:700">
+    <button type="button" id="mas" style="flex:0 0 56px">+</button></div>
+  <div class="paq" id="paq"></div>
+
+  <label for="rec">Dinero que entrega el cliente</label>
+  <input id="rec" inputmode="numeric" autocomplete="off" placeholder="$0" style="font-size:26px;font-weight:700;text-align:right">
+  <div class="bills" id="bills"></div>
+  <div id="res" class="cero"></div>
+
+  <div class="sel"><button type="button" data-m="Efectivo" class="on">Efectivo</button><button type="button" data-m="Transferencia">Transferencia</button></div>
+  <button class="pri" id="reg" style="width:100%;margin-top:10px;font-size:18px">✔ Registrar cobro</button>
+  <div id="msg"></div>
+</section>
+
+<section class="card">
+  <div class="sum"><div><b id="sEf">$0</b><span>Efectivo</span></div><div><b id="sTr">$0</b><span>Transferencia</span></div><div><b id="sPe">$0</b><span>Por cobrar</span></div></div>
+  <ul id="lista"></ul>
+</section>
+<p style="font-size:12px;color:var(--mut);text-align:center">Todo queda solo en este celular. No guarda nombres ni teléfonos.</p>
+</main>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script>
+{
+const $ = id => document.getElementById(id);
+const KR = 'ruta_cobro_v1', KC = 'cobros_v1';
+const pesos = n => '$' + Math.round(n).toLocaleString('es-CO');
+const num = s => parseInt(String(s).replace(/\D/g, ''), 10) || 0;
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch (e) { return d; } };
+const save = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} };
+let ruta = load(KR, null), cobros = load(KC, {}), medio = 'Efectivo';
+const msg = (t, c) => { $('msg').textContent = t; $('msg').className = c || ''; };
+
+const BILLS = [2000, 5000, 10000, 20000, 50000, 100000];
+$('bills').innerHTML = BILLS.map(b => `<button type="button" data-b="${b}">+${pesos(b)}</button>`).join('') ;
+$('bills').insertAdjacentHTML('beforeend', '<button type="button" id="exacto">Exacto</button><button type="button" id="borrar" style="grid-column:span 2">Borrar</button>');
+
+const parada = () => ruta && ruta.paradas.find(p => p.n === parseInt($('ord').value, 10));
+function calc() {
+  const p = parada(), r = $('res');
+  if (!p) { r.className = 'cero'; r.innerHTML = ''; return; }
+  const rec = num($('rec').value), d = rec - p.valor;
+  if (!p.valor) { r.className = 'cero'; r.innerHTML = '<small>No hay que cobrar</small>'; return; }
+  if (!rec) { r.className = 'cero'; r.innerHTML = '<small>Escriba o toque los billetes que le dan</small>'; return; }
+  r.className = d >= 0 ? 'ok' : 'falta';
+  r.innerHTML = d >= 0 ? `<small>Devolver</small><span class="big">${pesos(d)}</span>` : `<small>Faltan</small><span class="big">${pesos(-d)}</span>`;
+}
+function ver() {
+  const p = parada();
+  if (!$('ord').value) $('paq').innerHTML = '<small>Escriba el número que marcó en el paquete.</small>';
+  else if (!p) $('paq').innerHTML = '<span class="er">Ese número no está en la ruta.</span>';
+  else {
+    const c = cobros[p.guia];
+    $('paq').innerHTML = `<b>#${p.n} · ${esc(p.guia)}</b><br>${esc(p.dir)}<br><small>${esc(p.pago)}</small>
+      <div style="margin-top:6px">Cobrar: <span class="big" style="color:${p.valor ? 'var(--pri)' : 'var(--mut)'}">${p.valor ? pesos(p.valor) : 'NO COBRAR'}</span></div>` +
+      (c ? `<div class="okt"><b>✔ Ya registrado: ${pesos(c.valor)} en ${esc(c.medio)} (${esc(c.hora)})</b></div>` : '');
+  }
+  calc();
+}
+function resumen() {
+  const ok = ruta ? ruta.paradas : [];
+  let ef = 0, tr = 0, pe = 0;
+  for (const p of ok) { const c = cobros[p.guia]; if (c) (c.medio === 'Efectivo' ? ef += c.valor : tr += c.valor); else pe += p.valor; }
+  $('sEf').textContent = pesos(ef); $('sTr').textContent = pesos(tr); $('sPe').textContent = pesos(pe);
+  $('lista').innerHTML = ok.filter(p => cobros[p.guia]).sort((a, b) => cobros[b.guia].t - cobros[a.guia].t).map(p => {
+    const c = cobros[p.guia];
+    return `<li><div class="t"><b>#${p.n}</b> ${pesos(c.valor)} · ${esc(c.medio)}<br><small>${esc(p.guia)} · ${esc(c.hora)}</small></div><button class="x" data-g="${esc(p.guia)}">Quitar</button></li>`;
+  }).join('');
+}
+function modo() {
+  const hay = !!(ruta && ruta.paradas.length);
+  $('cobro').hidden = !hay;
+  $('rInfo').textContent = hay ? `Ruta ${ruta.fecha}: ${ruta.paradas.filter(p => p.valor).length} por cobrar` : 'Sin ruta cargada';
+  ver(); resumen();
+}
+
+$('ord').oninput = () => { $('rec').value = ''; ver(); };
+$('mas').onclick = () => { $('ord').value = (parseInt($('ord').value, 10) || 0) + 1; $('rec').value = ''; ver(); };
+$('menos').onclick = () => { $('ord').value = Math.max(1, (parseInt($('ord').value, 10) || 2) - 1); $('rec').value = ''; ver(); };
+$('rec').oninput = () => { const n = num($('rec').value); $('rec').value = n ? pesos(n) : ''; calc(); };
+$('bills').onclick = ev => {
+  const b = ev.target.closest('button'); if (!b) return;
+  if (b.dataset.b) $('rec').value = pesos(num($('rec').value) + +b.dataset.b);
+  else if (b.id === 'exacto') { const p = parada(); $('rec').value = p && p.valor ? pesos(p.valor) : ''; }
+  else $('rec').value = '';
+  calc();
+};
+document.querySelector('.sel').onclick = ev => {
+  const b = ev.target.closest('button'); if (!b) return;
+  medio = b.dataset.m; document.querySelectorAll('.sel button').forEach(x => x.classList.toggle('on', x === b));
+};
+$('reg').onclick = () => {
+  const p = parada(); if (!p) return msg('Escriba un número de orden de la ruta.', 'er');
+  if (!p.valor) return msg('Este paquete no se cobra.', 'er');
+  if (medio === 'Efectivo' && num($('rec').value) && num($('rec').value) < p.valor) return msg('El dinero recibido no alcanza.', 'er');
+  const d = new Date();
+  cobros[p.guia] = { valor: p.valor, medio, hora: d.toTimeString().slice(0, 5), t: d.getTime() };
+  save(KC, cobros); msg(`✔ #${p.n} registrado: ${pesos(p.valor)} en ${medio}`, 'okt');
+  $('ord').value = p.n + 1; $('rec').value = ''; ver(); resumen();
+};
+$('lista').onclick = ev => {
+  const b = ev.target.closest('button[data-g]'); if (!b) return;
+  if (b.dataset.ok !== '1') { b.dataset.ok = '1'; b.textContent = '¿Seguro?'; setTimeout(() => { b.dataset.ok = ''; b.textContent = 'Quitar'; }, 3000); return; }
+  delete cobros[b.dataset.g]; save(KC, cobros); ver(); resumen();
+};
+$('fRuta').onchange = async ev => {
+  const f = ev.target.files[0]; if (!f) return;
+  try {
+    if (!window.XLSX) throw new Error('falta internet para leer Excel');
+    const wb = XLSX.read(await f.arrayBuffer(), { type: 'array' });
+    const ws = wb.Sheets['Ruta'] || wb.Sheets[wb.SheetNames[0]];
+    const filas = XLSX.utils.sheet_to_json(ws, { header: 1, raw: true, defval: '' });
+    const h = filas.findIndex(r => r.map(c => String(c).trim()).includes('Guía'));
+    if (h < 0) throw new Error('no encontré la columna Guía');
+    const cab = filas[h].map(c => String(c).trim()), ix = n => cab.indexOf(n);
+    const iG = ix('Guía'), iD = ix('Dirección'), iP = ix('Pago'), iC = ix('Cobrar');
+    const paradas = filas.slice(h + 1).filter(r => Number.isInteger(r[0]) && r[iG] !== '').map(r => ({
+      n: r[0], guia: String(r[iG]).replace(/\D/g, ''), dir: String(r[iD] ?? '').trim(),
+      pago: iP >= 0 ? String(r[iP] ?? '') : '', valor: typeof r[iC] === 'number' ? r[iC] : num(r[iC]) }));
+    if (!paradas.length) throw new Error('no encontré paradas numeradas');
+    const m = f.name.match(/\d{4}-\d{2}-\d{2}/), fecha = m ? m[0] : new Date().toLocaleDateString('en-CA');
+    if (!ruta || ruta.fecha !== fecha) { cobros = {}; save(KC, cobros); }   // ruta nueva = día nuevo
+    ruta = { fecha, paradas }; save(KR, ruta);
+    $('ord').value = 1; modo(); msg(`Ruta cargada: ${paradas.length} paradas.`, 'okt');
+  } catch (e) { alertar('No pude leer la ruta: ' + e.message); }
+  ev.target.value = '';
+};
+const alertar = t => { $('rInfo').textContent = t; };
+if (ruta && !$('ord').value) $('ord').value = 1;
+modo();
+}
+</script></body></html>
